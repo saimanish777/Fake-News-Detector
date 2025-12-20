@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fake News Detector</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f4f4;
+        }
+        .container {
+            max-width: 800px;
+            margin: auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        textarea {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box; /* Include padding in width */
+            min-height: 150px;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        #loading {
+            display: none;
+            margin-top: 10px;
+            color: #555;
+        }
+        #results {
+            margin-top: 20px;
+            padding: 15px;
+            border: 1px solid #eee;
+            background-color: #f9f9f9;
+            border-radius: 4px;
+        }
+        #results h3 {
+            color: #333;
+        }
+        #results p {
+            margin-bottom: 5px;
+        }
+        #results ul {
+            list-style-type: disc;
+            margin-left: 20px;
+        }
+        .credibility-high { color: green; font-weight: bold; }
+        .credibility-medium { color: orange; font-weight: bold; }
+        .credibility-low { color: red; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Fake News Detector</h1>
+        <p>Enter the news text below to analyze its credibility.</p>
+        <textarea id="newsText" placeholder="Paste news article content here..."></textarea>
+        <button onclick="detectFakeNews()">Analyze News</button>
+        <div id="loading">Analyzing... Please wait.</div>
+        <div id="results">
+            <h3>Analysis Results:</h3>
+            <p><strong>Credibility Score:</strong> <span id="credibilityScore">N/A</span></p>
+            <p><strong>Reasoning:</strong> <span id="reasoning">N/A</span></p>
+            <p><strong>Fake News Indicators:</strong> <ul id="fakeNewsIndicators"><li>N/A</li></ul></p>
+            <p><strong>Suggested Actions:</strong> <ul id="suggestedActions"><li>N/A</li></ul></p>
+            <p><strong>Fact Check API Status:</strong> <span id="factCheckStatus">N/A</span></p>
+            <p><strong>Raw Gemini Output (if parsing error):</strong> <pre id="rawGeminiOutput"></pre></p>
+        </div>
+    </div>
+
+    <script>
+        async function detectFakeNews() {
+            const newsText = document.getElementById('newsText').value;
+            const loadingDiv = document.getElementById('loading');
+            const resultsDiv = document.getElementById('results');
+            const credibilityScoreSpan = document.getElementById('credibilityScore');
+            const reasoningSpan = document.getElementById('reasoning');
+            const fakeNewsIndicatorsUl = document.getElementById('fakeNewsIndicators');
+            const suggestedActionsUl = document.getElementById('suggestedActions');
+            const factCheckStatusSpan = document.getElementById('factCheckStatus');
+            const rawGeminiOutputPre = document.getElementById('rawGeminiOutput');
+
+            // Reset results display
+            credibilityScoreSpan.textContent = 'N/A';
+            credibilityScoreSpan.className = '';
+            reasoningSpan.textContent = 'N/A';
+            fakeNewsIndicatorsUl.innerHTML = '<li>N/A</li>';
+            suggestedActionsUl.innerHTML = '<li>N/A</li>';
+            factCheckStatusSpan.textContent = 'N/A';
+            rawGeminiOutputPre.textContent = '';
+
+
+            if (!newsText.trim()) {
+                alert('Please enter some news text to analyze.');
+                return;
+            }
+
+            loadingDiv.style.display = 'block'; // Show loading message
+
+            try {
+                const response = await fetch('/detect_fake_news', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ news_text: newsText })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    const geminiAnalysis = data.gemini_api_analysis;
+                    const factCheckApiResults = data.fact_check_api_results;
+
+                    // Display Credibility Score with color coding
+                    let score = geminiAnalysis.credibility_score;
+                    credibilityScoreSpan.textContent = score !== undefined ? score.toFixed(2) : 'N/A';
+                    if (score >= 0.7) {
+                        credibilityScoreSpan.classList.add('credibility-high');
+                    } else if (score >= 0.4) {
+                        credibilityScoreSpan.classList.add('credibility-medium');
+                    } else {
+                        credibilityScoreSpan.classList.add('credibility-low');
+                    }
+
+
+                    reasoningSpan.textContent = geminiAnalysis.reasoning || 'N/A';
+
+                    // Display Fake News Indicators
+                    fakeNewsIndicatorsUl.innerHTML = '';
+                    if (geminiAnalysis.fake_news_indicators && geminiAnalysis.fake_news_indicators.length > 0) {
+                        geminiAnalysis.fake_news_indicators.forEach(indicator => {
+                            const li = document.createElement('li');
+                            li.textContent = indicator;
+                            fakeNewsIndicatorsUl.appendChild(li);
+                        });
+                    } else {
+                        fakeNewsIndicatorsUl.innerHTML = '<li>None identified or N/A</li>';
+                    }
+
+                    // Display Suggested Actions
+                    suggestedActionsUl.innerHTML = '';
+                    if (geminiAnalysis.suggested_actions && geminiAnalysis.suggested_actions.length > 0) {
+                        geminiAnalysis.suggested_actions.forEach(action => {
+                            const li = document.createElement('li');
+                            li.textContent = action;
+                            suggestedActionsUl.appendChild(li);
+                        });
+                    } else {
+                        suggestedActionsUl.innerHTML = '<li>No specific actions suggested.</li>';
+                    }
+
+                    factCheckStatusSpan.textContent = factCheckApiResults.status || 'N/A';
+
+                    // Display raw Gemini output if there was a parsing error
+                    if (geminiAnalysis.reasoning && geminiAnalysis.reasoning.includes("Gemini analysis could not be perfectly parsed")) {
+                        rawGeminiOutputPre.textContent = geminiAnalysis.reasoning.split("Raw response: ")[1] || "Not available";
+                    } else {
+                        rawGeminiOutputPre.textContent = '';
+                    }
+
+                } else {
+                    alert('Error from server: ' + data.error);
+                }
+            } catch (error) {
+                console.error('Fetch error:', error);
+                alert('An error occurred while connecting to the server. Please check your network or try again later.');
+            } finally {
+                loadingDiv.style.display = 'none'; // Hide loading message
+            }
+        }
+    </script>
+</body>
+</html>
